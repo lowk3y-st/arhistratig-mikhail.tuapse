@@ -1,7 +1,7 @@
 /* Храм Архистратига Михаила: служба для работы приложения без сети.
    Страницы берём из сети (чтобы расписание было свежим), а если сети нет, показываем сохранённые.
    При обновлении сайта поменяйте номер в VERSION. */
-var VERSION = 'tuapse-1.8.4';
+var VERSION = 'tuapse-1.8.5';
 self.addEventListener('install', function (e) { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {

@@ -164,21 +164,26 @@
 
   /* ---------- новости ---------- */
   async function newsTab(root) {
+    var MAXP = 12;
     var data = await readData('news'), items;
     if (data && Array.isArray(data.items)) items = data.items;
     else {
       var doc = await staticDoc('index.html');
       items = Array.prototype.map.call(doc.querySelectorAll('#news .news-item'), function (a) {
-        var im = a.querySelector('img'), more = a.querySelector('a.more-link');
-        var ps = Array.prototype.filter.call(a.querySelectorAll('.news-body > p'), function (p) { return !p.classList.contains('news-date'); }).map(txt);
-        var it = { date: txt(a.querySelector('.news-date')), title: txt(a.querySelector('h3')), text: ps.join('\n\n'), photo: im ? im.getAttribute('src') : '', alt: im ? im.getAttribute('alt') : '' };
+        var imgs = Array.prototype.map.call(a.querySelectorAll('.news-photo img'), function (im) { return im.getAttribute('src'); });
+        var first = a.querySelector('.news-photo img'), more = a.querySelector('a.more-link');
+        var ps = Array.prototype.filter.call(a.querySelectorAll('.news-body p'), function (p) { return !p.classList.contains('news-date'); }).map(txt);
+        var it = { date: txt(a.querySelector('.news-date')), title: txt(a.querySelector('h3')), text: ps.join('\n\n'), photos: imgs, alt: first ? first.getAttribute('alt') : '' };
         if (more) it.link = { href: more.getAttribute('href'), text: txt(more) };
         return it;
       });
     }
+    items.forEach(function (it) {
+      it.photos = Array.isArray(it.photos) ? it.photos.slice() : (it.photo ? [it.photo] : []);
+      it._files = [];
+    });
     clear(root);
     var box = el('div'), list = el('div'), msg = el('p', 'adm-note');
-    items.forEach(function (it) { it._file = null; });
     function render() {
       clear(list);
       items.forEach(function (it, i) {
@@ -188,33 +193,68 @@
         title.addEventListener('input', function () { it.title = title.value; });
         text.addEventListener('input', function () { it.text = text.value; });
         c.appendChild(field('Дата', date)); c.appendChild(field('Заголовок', title)); c.appendChild(field('Текст (абзацы разделяйте пустой строкой)', text));
-        if (it.photo) { var im = el('img', 'cur'); im.src = it.photo; im.alt = ''; c.appendChild(im); }
-        var file = el('input'); file.type = 'file'; file.accept = 'image/*';
-        file.addEventListener('change', function () { it._file = file.files[0] || null; });
-        c.appendChild(field(it.photo ? 'Заменить фото (необязательно)' : 'Фото (необязательно)', file));
+        if (it.photos.length) {
+          var th = el('div', 'adm-thumbs');
+          it.photos.forEach(function (src, k) {
+            var cell = el('div', 'adm-thumb'), im = el('img');
+            im.src = src; im.alt = '';
+            var rm = el('button', null, 'Убрать'); rm.type = 'button';
+            rm.addEventListener('click', function () { it.photos.splice(k, 1); render(); });
+            cell.appendChild(im); cell.appendChild(rm);
+            if (k > 0) {
+              var up = el('button', 'first', 'В начало'); up.type = 'button';
+              up.addEventListener('click', function () { it.photos.unshift(it.photos.splice(k, 1)[0]); render(); });
+              cell.appendChild(up);
+            }
+            th.appendChild(cell);
+          });
+          c.appendChild(th);
+          c.appendChild(el('p', 'adm-note', 'Первое фото показывается в новости первым. Если фото больше одного, на сайте появляется листалка.'));
+        }
+        var file = el('input'); file.type = 'file'; file.accept = 'image/*'; file.multiple = true;
+        file.addEventListener('change', function () {
+          var room = MAXP - it.photos.length - it._files.length;
+          var chosen = Array.prototype.slice.call(file.files);
+          if (chosen.length > room) { alert('В одной новости не больше ' + MAXP + ' фото. Лишние не добавлены.'); chosen = chosen.slice(0, Math.max(room, 0)); }
+          it._files = it._files.concat(chosen); render();
+        });
+        c.appendChild(field(it.photos.length || it._files.length ? 'Добавить ещё фото (можно выбрать сразу несколько)' : 'Фото (можно выбрать сразу несколько, необязательно)', file));
+        if (it._files.length) {
+          c.appendChild(el('p', 'adm-note', 'Будет загружено при сохранении (' + it._files.length + '): ' + it._files.map(function (f) { return f.name; }).join(', ')));
+        }
         var row = el('div', 'adm-row');
         if (i > 0) row.appendChild(btn('Выше', 'line', function () { items.splice(i - 1, 0, items.splice(i, 1)[0]); render(); }));
-        if (it.photo) row.appendChild(btn('Убрать фото', 'line', function () { it.photo = ''; it._file = null; render(); }));
+        if (it._files.length) row.appendChild(btn('Сбросить выбранные фото', 'line', function () { it._files = []; render(); }));
         row.appendChild(btn('Удалить новость', 'del', function () { if (confirm('Удалить эту новость?')) { items.splice(i, 1); render(); } }));
         c.appendChild(row); list.appendChild(c);
       });
       if (!items.length) list.appendChild(el('p', 'adm-note', 'Новостей нет.'));
     }
     render();
-    var add = btn('Добавить новость', 'line', function () { items.unshift({ date: today(), title: '', text: '', photo: '', alt: '' }); render(); });
+    var add = btn('Добавить новость', 'line', function () { items.unshift({ date: today(), title: '', text: '', photos: [], alt: '', _files: [] }); render(); });
     var save = btn('Сохранить новости', null, async function () {
       save.disabled = true; status(msg, 'Сохраняю…');
       try {
+        var total = 0, done = 0;
+        items.forEach(function (it) { total += it._files.length; });
         for (var k = 0; k < items.length; k++) {
-          if (items[k]._file) {
-            var up = await uploadImage(items[k]._file, 'news', 1600, false);
-            items[k].photo = up.src; items[k].alt = items[k].title; items[k]._file = null;
+          var it = items[k];
+          while (it._files.length) {
+            done++; status(msg, 'Загружаю фото ' + done + ' из ' + total + '…');
+            var up = await uploadImage(it._files[0], 'news', 1600, false);
+            it.photos.push(up.src); it.alt = it.title; it._files.shift();
           }
         }
-        var out = items.map(function (it) { var o = { date: it.date, title: it.title, text: it.text, photo: it.photo || '', alt: it.alt || it.title }; if (it.link) o.link = it.link; return o; });
+        status(msg, 'Сохраняю новости…');
+        var out = items.map(function (it) {
+          var ph = it.photos.slice();
+          var o = { date: it.date, title: it.title, text: it.text, photo: ph[0] || '', photos: ph, alt: it.alt || it.title };
+          if (it.link) o.link = it.link;
+          return o;
+        });
         await writeData('news', { items: out }, 'Новости: обновление через админку');
         status(msg, PUBLISHED, 'ok'); render();
-      } catch (e) { status(msg, e.message, 'err'); }
+      } catch (e) { status(msg, e.message, 'err'); render(); }
       save.disabled = false;
     });
     var top = el('div', 'adm-row'); top.appendChild(add);

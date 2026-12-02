@@ -18,22 +18,55 @@
   /* разрешаем только свои картинки, без внешних адресов и скриптов */
   function safeSrc(s) { return typeof s === 'string' && /^img\/[\w\-\/.]+$/.test(s) ? s : ''; }
 
+  function newsPhotos(n) {
+    var out = [];
+    if (Array.isArray(n.photos)) n.photos.forEach(function (s) { s = safeSrc(s); if (s) out.push(s); });
+    if (!out.length) { var one = safeSrc(n.photo); if (one) out.push(one); }
+    return out;
+  }
+  function newsFigure(n, photos) {
+    var label = n.alt || n.title || '';
+    var fig = el('figure', 'news-photo');
+    if (photos.length === 1) {
+      var a = el('a', 'photo-link'), im = el('img');
+      a.href = photos[0]; im.src = photos[0]; im.loading = 'lazy'; im.decoding = 'async'; im.alt = label;
+      a.appendChild(im); fig.appendChild(a);
+      return fig;
+    }
+    fig.className = 'news-photo has-slider';
+    var sl = el('div', 'slider'); sl.setAttribute('data-slider', ''); sl.setAttribute('role', 'group');
+    sl.setAttribute('aria-roledescription', 'карусель'); sl.setAttribute('aria-label', 'Фотографии к новости: ' + (n.title || ''));
+    var track = el('div', 'slides'); track.tabIndex = 0;
+    photos.forEach(function (src, i) {
+      var s = el('a', 'slide photo-link'), im = el('img');
+      s.href = src; im.src = src; im.loading = 'lazy'; im.decoding = 'async';
+      im.alt = label + ' (фото ' + (i + 1) + ' из ' + photos.length + ')';
+      s.appendChild(im); track.appendChild(s);
+    });
+    var prev = el('button', 'sl-btn sl-prev'), next = el('button', 'sl-btn sl-next');
+    prev.type = 'button'; next.type = 'button'; prev.hidden = true; next.hidden = true;
+    prev.setAttribute('aria-label', 'Предыдущее фото'); next.setAttribute('aria-label', 'Следующее фото');
+    var count = el('p', 'sl-count'); count.setAttribute('aria-live', 'polite');
+    count.appendChild(el('span', 'sl-cur', '1')); count.appendChild(document.createTextNode(' / ' + photos.length));
+    sl.appendChild(track); sl.appendChild(prev); sl.appendChild(next); sl.appendChild(count);
+    fig.appendChild(sl);
+    return fig;
+  }
+
   function renderNews(data) {
     var list = document.querySelector('#news .news-list');
     if (!list || !data || !Array.isArray(data.items)) return;
     list.textContent = '';
     data.items.forEach(function (n) {
       var art = el('article', 'frame news-item');
-      var src = safeSrc(n.photo);
-      if (src) {
-        var fig = el('figure', 'news-photo'), a = el('a', 'photo-link'), im = el('img');
-        a.href = src; im.src = src; im.loading = 'lazy'; im.decoding = 'async'; im.alt = n.alt || n.title || '';
-        a.appendChild(im); fig.appendChild(a); art.appendChild(fig);
-      }
+      var photos = newsPhotos(n);
+      if (photos.length) art.appendChild(newsFigure(n, photos));
       var body = el('div', 'news-body');
       if (n.date) body.appendChild(el('p', 'news-date', n.date));
       body.appendChild(el('h3', null, n.title || ''));
-      String(n.text || '').split(/\n{2,}|\n/).forEach(function (p) { if (p.trim()) body.appendChild(el('p', null, p.trim())); });
+      var txt = el('div', 'news-text');
+      String(n.text || '').split(/\n{2,}|\n/).forEach(function (p) { if (p.trim()) txt.appendChild(el('p', null, p.trim())); });
+      body.appendChild(txt);
       if (n.link && /^[\w\-]+\.html$/.test(n.link.href || '')) {
         var l = el('a', 'more-link', n.link.text || 'Подробнее'); l.href = n.link.href; body.appendChild(l);
       }

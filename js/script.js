@@ -394,6 +394,41 @@
     lvApply();
   }
 
+  /* Новости: длинный текст показываем не полностью, под ним кнопка «Читать полностью».
+     Текст новости лежит в блоке .news-text. Высоту свёрнутого текста задаёт .news-text.clamp в css/style.css. */
+  var newsBoxes = Array.prototype.slice.call(document.querySelectorAll('.news-text')).map(function (box) {
+    var b = el('button', 'news-toggle', 'Читать полностью');
+    b.type = 'button'; b.hidden = true; b.setAttribute('aria-expanded', 'false');
+    box.parentNode.insertBefore(b, box.nextSibling);
+    var st = { box: box, btn: b, open: false };
+    b.addEventListener('click', function () {
+      st.open = !st.open;
+      box.classList.toggle('clamp', !st.open);
+      b.setAttribute('aria-expanded', st.open ? 'true' : 'false');
+      b.textContent = st.open ? 'Свернуть' : 'Читать полностью';
+      if (!st.open) {
+        var item = box.closest('.news-item');
+        if (item && item.getBoundingClientRect().top < 0) item.scrollIntoView({ block: 'start' });
+      }
+    });
+    return st;
+  });
+  function checkNews() {
+    newsBoxes.forEach(function (st) {
+      if (st.open) return;
+      st.box.classList.add('clamp');
+      var over = st.box.scrollHeight > st.box.clientHeight + 4;
+      if (!over) st.box.classList.remove('clamp');
+      st.btn.hidden = !over;
+    });
+  }
+  if (newsBoxes.length) {
+    checkNews();
+    window.addEventListener('load', checkNews);
+    window.addEventListener('resize', checkNews);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(checkNews);
+  }
+
   /* Карусель фотографий: стрелки, свайп, стрелки клавиатуры */
   Array.prototype.forEach.call(document.querySelectorAll('[data-slider]'), function (sl) {
     var track = sl.querySelector('.slides');
@@ -416,7 +451,8 @@
   });
 
   /* Просмотр фотографий: щелчок по снимку открывает его крупно.
-     Без скрипта ссылка просто открывает файл. */
+     Если снимок лежит в карусели (например, несколько фото в новости), в окне просмотра
+     появляются стрелки, работают стрелки клавиатуры и свайп. Без скрипта ссылка просто открывает файл. */
   var links = document.querySelectorAll('a.photo-link');
   if (links.length) {
     var box = document.createElement('div');
@@ -425,12 +461,23 @@
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
     box.setAttribute('aria-label', 'Просмотр фотографии');
-    box.innerHTML = '<button type="button" class="lightbox-close">Закрыть</button><img alt="">';
+    box.innerHTML = '<button type="button" class="lightbox-close">Закрыть</button>' +
+      '<button type="button" class="lightbox-nav lightbox-prev" aria-label="Предыдущее фото" hidden></button>' +
+      '<img alt="">' +
+      '<button type="button" class="lightbox-nav lightbox-next" aria-label="Следующее фото" hidden></button>';
     document.body.appendChild(box);
     var big = box.querySelector('img');
-    var closeBtn = box.querySelector('button');
-    var opener = null;
+    var closeBtn = box.querySelector('.lightbox-close');
+    var prevBtn = box.querySelector('.lightbox-prev'), nextBtn = box.querySelector('.lightbox-next');
+    var opener = null, group = [], gi = 0, touchX = null;
 
+    var showAt = function (i) {
+      gi = (i + group.length) % group.length;
+      var a = group[gi], im = a.querySelector('img');
+      big.src = a.getAttribute('href');
+      big.alt = im ? im.alt : '';
+      opener = a;
+    };
     var closeBox = function () {
       box.hidden = true;
       document.body.style.overflow = '';
@@ -439,18 +486,29 @@
     Array.prototype.forEach.call(links, function (a) {
       a.addEventListener('click', function (e) {
         e.preventDefault();
-        opener = a;
-        var im = a.querySelector('img');
-        big.src = a.getAttribute('href');
-        big.alt = im ? im.alt : '';
+        var sl = a.closest('[data-slider]');
+        group = sl ? Array.prototype.slice.call(sl.querySelectorAll('a.photo-link')) : [a];
+        showAt(group.indexOf(a));
+        prevBtn.hidden = nextBtn.hidden = group.length < 2;
         box.hidden = false;
         document.body.style.overflow = 'hidden';
         closeBtn.focus();
       });
     });
+    prevBtn.addEventListener('click', function (e) { e.stopPropagation(); showAt(gi - 1); });
+    nextBtn.addEventListener('click', function (e) { e.stopPropagation(); showAt(gi + 1); });
     box.addEventListener('click', function (e) { if (e.target !== big) closeBox(); });
+    box.addEventListener('touchstart', function (e) { touchX = e.touches[0].clientX; }, { passive: true });
+    box.addEventListener('touchend', function (e) {
+      if (touchX === null || group.length < 2) return;
+      var dx = e.changedTouches[0].clientX - touchX; touchX = null;
+      if (Math.abs(dx) > 50) showAt(gi + (dx < 0 ? 1 : -1));
+    }, { passive: true });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !box.hidden) closeBox();
+      if (box.hidden) return;
+      if (e.key === 'Escape') closeBox();
+      else if (group.length > 1 && e.key === 'ArrowLeft') showAt(gi - 1);
+      else if (group.length > 1 && e.key === 'ArrowRight') showAt(gi + 1);
     });
   }
 })();

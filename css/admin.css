@@ -28,3 +28,4 @@ body.admin { background: var(--bg); color: var(--ink); font-family: var(--text);
 .adm-thumb button { position: absolute; right: 4px; top: 4px; background: rgba(255,255,255,.92); color: #B3261E; border: 1px solid #B3261E; cursor: pointer; font-size: .8rem; padding: 3px 7px; border-radius: 2px; }
 .adm-item { border: 1px solid var(--line); padding: 14px; margin-bottom: 14px; background: var(--paper); display: grid; gap: 10px; }
 .adm-item img.cur { max-width: 160px; border: 1px solid var(--line); }
+.adm-thumb button.first { top: auto; bottom: 4px; color: var(--gold-ink); border-color: var(--gold-deep); }
