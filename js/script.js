@@ -395,20 +395,44 @@
   }
 
   /* Новости: длинный текст показываем не полностью, под ним кнопка «Читать полностью».
-     Текст новости лежит в блоке .news-text. Высоту свёрнутого текста задаёт .news-text.clamp в css/style.css. */
+     При раскрытии на широком экране фото остаётся того же размера, а текст обтекает его и идёт дальше под ним.
+     Высоту свёрнутого текста задаёт .news-text.clamp, обтекание задаёт .news-item.is-open в css/style.css.
+     На узких экранах фото и так стоит над текстом, там ничего не меняется. */
+  var wideMq = window.matchMedia ? window.matchMedia('(min-width: 821px)') : null;
+  function applyPin(item) {
+    var fig = item.querySelector('.news-photo');
+    if (!fig) return;
+    if (item._pin && wideMq && wideMq.matches) {
+      fig.style.width = item._pin.w; fig.style.aspectRatio = item._pin.ar; item.classList.add('is-open');
+    } else {
+      fig.style.width = ''; fig.style.aspectRatio = ''; item.classList.remove('is-open');
+    }
+  }
+  function pinPhoto(item) {
+    var fig = item.querySelector('.news-photo');
+    if (!fig) return;
+    var r = fig.getBoundingClientRect(), cs = window.getComputedStyle(item);
+    var cw = item.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    item._pin = (wideMq && wideMq.matches && r.width > 0 && r.height > 0 && cw > 0)
+      ? { w: (r.width / cw * 100).toFixed(2) + '%', ar: r.width.toFixed(1) + ' / ' + r.height.toFixed(1) }
+      : { w: '51%', ar: '5 / 4' };
+  }
   var newsBoxes = Array.prototype.slice.call(document.querySelectorAll('.news-text')).map(function (box) {
     var b = el('button', 'news-toggle', 'Читать полностью');
     b.type = 'button'; b.hidden = true; b.setAttribute('aria-expanded', 'false');
     box.parentNode.insertBefore(b, box.nextSibling);
     var st = { box: box, btn: b, open: false };
     b.addEventListener('click', function () {
+      var item = box.closest('.news-item');
       st.open = !st.open;
+      if (st.open && item) pinPhoto(item);
       box.classList.toggle('clamp', !st.open);
       b.setAttribute('aria-expanded', st.open ? 'true' : 'false');
       b.textContent = st.open ? 'Свернуть' : 'Читать полностью';
-      if (!st.open) {
-        var item = box.closest('.news-item');
-        if (item && item.getBoundingClientRect().top < 0) item.scrollIntoView({ block: 'start' });
+      if (item) {
+        if (!st.open) item._pin = null;
+        applyPin(item);
+        if (!st.open && item.getBoundingClientRect().top < 0) item.scrollIntoView({ block: 'start' });
       }
     });
     return st;
@@ -422,10 +446,17 @@
       st.btn.hidden = !over;
     });
   }
+  function onNewsResize() {
+    newsBoxes.forEach(function (st) {
+      var item = st.box.closest('.news-item');
+      if (st.open && item) { if (!item._pin) item._pin = { w: '51%', ar: '5 / 4' }; applyPin(item); }
+    });
+    checkNews();
+  }
   if (newsBoxes.length) {
     checkNews();
     window.addEventListener('load', checkNews);
-    window.addEventListener('resize', checkNews);
+    window.addEventListener('resize', onNewsResize);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(checkNews);
   }
 

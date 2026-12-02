@@ -695,3 +695,13 @@ html.lv .sac-body { background: var(--bg); border-left-color: var(--ink); }
 .lightbox-prev { left: max(10px, env(safe-area-inset-left, 0px)); } .lightbox-prev::before { transform: translateX(2px) rotate(45deg); }
 .lightbox-next { right: max(10px, env(safe-area-inset-right, 0px)); } .lightbox-next::before { transform: translateX(-2px) rotate(-135deg); }
 .lightbox-nav:hover { background: rgba(232, 220, 192, 0.2); }
+
+/* Новости, раскрытый текст на широком экране: фото того же размера слева, текст обтекает его и идёт под ним */
+@media (min-width: 821px) {
+  .news-item.is-open { display: block; }
+  .news-item.is-open::after { content: ""; display: block; clear: both; }
+  .news-item.is-open .news-photo { float: left; position: relative; min-height: 0; height: auto; margin: 0 clamp(22px, 4vw, 40px) 12px 0; }
+  .news-item.is-open .news-photo > a { position: absolute; inset: 0; height: auto; }
+  .news-item.is-open .news-body { display: block; padding: 4px 0 6px; }
+  .news-item.is-open .news-toggle, .news-item.is-open .more-link { display: inline-block; margin-right: 24px; vertical-align: top; }
+}
